@@ -63,3 +63,36 @@ def call(account, options = {})
     @status
   end
 ```
+
+then, common post is...
+
+```
+ def process_status!
+    # The following transaction block is needed to wrap the UPDATEs to
+    # the media attachments when the status is created
+
+    ApplicationRecord.transaction do
+      @status = @account.statuses.create!(status_attributes)
+    end
+
+    process_hashtags_service.call(@status)
+    process_mentions_service.call(@status)
+  end
+```
+
+and 
+
+```
+  def postprocess_status!
+    Trends.tags.register(@status)
+    LinkCrawlWorker.perform_async(@status.id)
+    DistributionWorker.perform_async(@status.id)
+    ActivityPub::DistributionWorker.perform_async(@status.id)
+    PollExpirationNotifyWorker.perform_at(@status.poll.expires_at, @status.poll.id) if @status.poll
+  end
+```
+
+postprocess is calling and update workers. but this will not relate.
+because not affected qhen container up/down.
+
+*ignoring bump_potential_friendship, this will be reply logic.
